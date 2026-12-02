@@ -176,7 +176,7 @@ pub fn edit_own_mods(config: &mut Config) {
 		println!("Select a mod to edit:");
 		println!("----------------");
 		for (i, entry) in mods.iter().enumerate() {
-			println!("{}. {}", i + 1, &entry.id);
+			println!("{}. {}", i + 1, entry.id);
 		}
 		println!("----------------");
 

@@ -19,10 +19,10 @@ struct LoginAttempt {
 
 #[cfg(not(target_os = "android"))]
 pub fn copy_token(token: &str) {
-	if let Ok(ctx) = clipboard_rs::ClipboardContext::new() {
-		if ctx.set_text(token.to_string()).is_ok() {
-			done!("Token has been copied to your clipboard");
-		}
+	if let Ok(ctx) = clipboard_rs::ClipboardContext::new()
+		&& ctx.set_text(token.to_string()).is_ok()
+	{
+		done!("Token has been copied to your clipboard");
 	}
 }
 

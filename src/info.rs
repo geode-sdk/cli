@@ -65,7 +65,7 @@ pub fn subcommand(cmd: Info) {
 		Info::Set { field, value } => {
 			let mut config = Config::new().assert_is_setup();
 
-			let done_str = format!("Set {} to {}", field, &value);
+			let done_str = format!("Set {} to {}", field, value);
 
 			if field == "default-developer" {
 				config.default_developer = Some(value);
