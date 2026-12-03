@@ -1,7 +1,7 @@
 use crate::config::{self, Config};
 use crate::logging::ask_value;
 use crate::util::config::Profile;
-use crate::{done, fail, warn, NiceUnwrap};
+use crate::{NiceUnwrap, done, fail, fatal, warn};
 use clap::Subcommand;
 use colored::Colorize;
 use std::cell::RefCell;
@@ -11,12 +11,63 @@ use std::cell::RefCell;
  */
 use std::path::PathBuf;
 
+macro_rules! define_infofield {
+	{ $($name:ident = $lit:literal),* $(,)? } => {
+		#[derive(Debug, Clone, Copy)]
+		pub enum InfoField {
+			$(
+				$name,
+			)*
+		}
+
+		impl InfoField {
+			pub const ALL: &'static [&'static str] = &[$($lit),*];
+
+			pub const fn as_str(&self) -> &'static str {
+				match self {
+					$(
+						Self::$name => $lit,
+					)*
+				}
+			}
+		}
+
+		impl ::std::fmt::Display for InfoField {
+			fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+				f.write_str(self.as_str())
+			}
+		}
+
+		impl ::std::str::FromStr for InfoField {
+			type Err = String;
+
+			fn from_str(s: &str) -> Result<Self, Self::Err> {
+				match s {
+					$(
+						$lit => Ok(Self::$name),
+					)*
+					_ => Err(format!("Unknown field {s}"))
+				}
+			}	
+		}
+	};
+}
+
+define_infofield! {
+	DefaultDev = "default-developer",
+	SdkPath = "sdk-path",
+	SdkNightly = "sdk-nightly",
+	CurrentProfile = "current-profile",
+	IndexToken = "index-token",
+	IndexUrl = "index-url"
+}
+
 #[derive(Subcommand, Debug)]
 pub enum Info {
 	/// Set value
 	Set {
 		/// Field to get
-		field: String,
+		field: InfoField,
 
 		/// New value
 		value: String,
@@ -25,7 +76,7 @@ pub enum Info {
 	/// Get value
 	Get {
 		/// Field to get
-		field: String,
+		field: InfoField,
 
 		/// Output raw value
 		#[clap(long)]
@@ -36,17 +87,8 @@ pub enum Info {
 	List,
 
 	/// Setup config (if you have manually installed Geode)
-	Setup {},
+	Setup,
 }
-
-const CONFIGURABLES: [&str; 6] = [
-	"default-developer",
-	"sdk-path",
-	"sdk-nightly",
-	"current-profile",
-	"index-token",
-	"index-url",
-];
 
 fn get_bool(value: &str) -> Option<bool> {
 	let lower = value.to_ascii_lowercase();
@@ -65,27 +107,31 @@ pub fn subcommand(cmd: Info) {
 		Info::Set { field, value } => {
 			let mut config = Config::new().assert_is_setup();
 
-			let done_str = format!("Set {} to {}", field, &value);
+			let done_message = format!("Set {field} to {value}");
 
-			if field == "default-developer" {
-				config.default_developer = Some(value);
-			} else if field == "sdk-nightly" {
-				config.sdk_nightly =
-					get_bool(&value).nice_unwrap(format!("'{}' cannot be parsed as a bool", value));
-			} else if field == "sdk-path" {
-				fail!("Set the SDK Path using `geode sdk set-path <PATH>`");
-				return;
-			} else if field == "index-token" {
-				config.index_token = Some(value);
-			} else if field == "index-url" {
-				fail!("Set the Index URL using `geode index set-url <URL>`");
-				return;
-			} else {
-				fail!("Unknown field {}", field);
-				return;
+			match field {
+				InfoField::DefaultDev => config.default_developer = Some(value),
+				InfoField::SdkPath => {
+					fatal!("Set the SDK Path using `geode sdk set-path <PATH>`");
+				}
+				InfoField::SdkNightly => {
+					config.sdk_nightly = get_bool(&value)
+						.nice_unwrap(format_args!("'{}' cannot be parsed as a bool", value))
+				}
+				InfoField::CurrentProfile => {
+					let exists = config.profiles.iter().any(|p| p.borrow().name == value);
+					if !exists {
+						fatal!("Profile does not exist")
+					}
+					config.current_profile = Some(value)
+				}
+				InfoField::IndexToken => config.index_token = Some(value),
+				InfoField::IndexUrl => {
+					fatal!("Set the Index URL using `geode index set-url <URL>`");
+				}
 			}
 
-			done!("{}", done_str);
+			done!("{done_message}");
 			config.save();
 		}
 
@@ -94,44 +140,42 @@ pub fn subcommand(cmd: Info) {
 
 			let sdk_path;
 
-			let out = if field == "default-developer" {
-				config.default_developer.as_deref().unwrap_or("")
-			} else if field == "sdk-path" {
-				sdk_path = Config::sdk_path();
-				sdk_path.to_str().unwrap_or("")
-			} else if field == "sdk-nightly" {
-				if config.sdk_nightly {
-					"true"
-				} else {
-					"false"
+			let out = match field {
+				InfoField::DefaultDev => config.default_developer.as_deref().unwrap_or(""),
+				InfoField::SdkPath => {
+					sdk_path = Config::sdk_path();
+					sdk_path.to_str().unwrap_or("")
 				}
-			} else if field == "current-profile" {
-				config.current_profile.as_deref().unwrap_or("")
-			} else if field == "index-token" {
-				config.index_token.as_deref().unwrap_or("")
-			} else if field == "index-url" {
-				config.index_url.as_ref()
-			} else if raw {
-				std::process::exit(1);
-			} else {
-				fail!("Unknown field {}", field);
-				return;
+				InfoField::SdkNightly => {
+					if config.sdk_nightly {
+						"true"
+					} else {
+						"false"
+					}
+				}
+				InfoField::CurrentProfile => config.current_profile.as_deref().unwrap_or(""),
+				InfoField::IndexToken => config.index_token.as_deref().unwrap_or(""),
+				InfoField::IndexUrl => config.index_url.as_ref(),
 			};
 
 			if raw {
-				print!("{}", out);
+				print!("{out}");
 			} else {
-				println!("{} = {}", field.bright_cyan(), out.bright_green());
+				println!(
+					"{field} = {out}",
+					field = field.as_str().bright_cyan(),
+					out = out.bright_green()
+				);
 			}
 		}
 
 		Info::List => {
-			for i in CONFIGURABLES {
+			for i in InfoField::ALL {
 				println!("{}", i);
 			}
 		}
 
-		Info::Setup {} => {
+		Info::Setup => {
 			let mut config = Config::new();
 
 			if config.profiles.is_empty() {
@@ -183,7 +227,9 @@ pub fn subcommand(cmd: Info) {
 							fail!("The path must point to the Geometry Dash app");
 							continue;
 						} else if !path.join("Contents/MacOS/Geometry Dash").exists() {
-							fail!("The path must point to the Geometry Dash app, not a Steam shortcut");
+							fail!(
+								"The path must point to the Geometry Dash app, not a Steam shortcut"
+							);
 							continue;
 						}
 					}

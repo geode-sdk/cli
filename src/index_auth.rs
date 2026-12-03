@@ -1,11 +1,10 @@
-#[cfg(not(target_os = "android"))]
-use clipboard_rs::Clipboard;
 use reqwest::header::USER_AGENT;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
 	config::Config, done, fatal, index, info, logging::ask_confirm, server::ApiResponse, warn,
+	util::clipboard,
 	NiceUnwrap,
 };
 
@@ -17,19 +16,10 @@ struct LoginAttempt {
 	code: String,
 }
 
-#[cfg(not(target_os = "android"))]
 pub fn copy_token(token: &str) {
-	if let Ok(ctx) = clipboard_rs::ClipboardContext::new() {
-		if ctx.set_text(token.to_string()).is_ok() {
-			done!("Token has been copied to your clipboard");
-		}
-	}
-}
-
-#[cfg(target_os = "android")]
-pub fn copy_token(token: &str) {
-	if terminal_clipboard::set_string(token).is_ok() {
-		done!("Token has been copied to your clipboard");
+	match clipboard::copy_to(token) {
+		Ok(()) => done!("Token has been copied to your clipboard"),
+		Err(e) => warn!("Failed to copy the token to the clipboard: {e}")
 	}
 }
 

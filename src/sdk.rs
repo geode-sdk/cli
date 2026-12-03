@@ -14,7 +14,7 @@ use std::env;
 #[allow(unused)]
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{Cursor, Read, Seek};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -608,10 +608,10 @@ fn switch_to_tag(config: &mut Config, repo: &Repository) {
 		.iter()
 		.flatten()
 	{
-		if let Ok(version) = Version::parse(tag.strip_prefix('v').unwrap_or(tag)) {
-			if latest_version.as_ref().is_none() || &version > latest_version.as_ref().unwrap() {
-				latest_version = Some(version);
-			}
+		if let Ok(version) = Version::parse(tag.strip_prefix('v').unwrap_or(tag))
+			&& (latest_version.as_ref().is_none() || &version > latest_version.as_ref().unwrap())
+		{
+			latest_version = Some(version);
 		}
 	}
 

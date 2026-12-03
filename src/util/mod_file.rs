@@ -239,20 +239,15 @@ pub enum PlatformName {
 }
 
 impl PlatformName {
-	pub fn current() -> Option<PlatformName> {
-		if cfg!(target_os = "windows") {
-			Some(PlatformName::Windows)
-		} else if cfg!(target_os = "android") {
-			Some(PlatformName::Android64)
-		} else if cfg!(target_os = "linux") {
-			Some(PlatformName::Windows)
-		} else if cfg!(target_os = "macos") {
-			Some(PlatformName::MacOS)
-		} else if cfg!(target_os = "ios") {
-			Some(PlatformName::Ios)
-		} else {
-			None
-		}
+	pub fn current() -> Option<Self> {
+		let platform = std::cfg_select! {
+			target_os = "windows" => Self::Windows,
+			target_os = "android" => Self::Android,
+			target_os = "macos" => Self::MacOS,
+			target_os = "ios" => Self::Ios,
+			_ => return None,
+		};
+		Some(platform)
 	}
 }
 
