@@ -303,7 +303,7 @@ fn set_sdk_env(path: &Path) -> bool {
 		} else {
 			let r = shell_data
 				.regex
-				.replace(&contents, shell_data.replace_with.as_str());
+				.replace(&contents, regex::NoExpand(shell_data.replace_with.as_str()));
 			if let Err(e) = std::fs::write(&shell_data.profile, r.as_bytes()) {
 				warn!(
 					"Couldn't write profile file: {}. Please check if {} is intact, otherwise apply the created backup",
@@ -345,6 +345,15 @@ fn detect_user_shell() -> Option<UserShell> {
 	None
 }
 
+fn quote_bash_zsh(path: &str) -> String {
+	format!("'{}'", path.replace('\'', "'\\''"))
+}
+
+fn quote_fish(path: &str) -> String {
+	let escaped = path.replace('\\', "\\\\").replace('\'', "\\'");
+	format!("'{escaped}'")
+}
+
 #[allow(unused)]
 fn get_linux_shell_info(shell: UserShell, path: &Path) -> Option<LinuxShellConfig> {
 	let home = match env::var("HOME") {
@@ -356,19 +365,25 @@ fn get_linux_shell_info(shell: UserShell, path: &Path) -> Option<LinuxShellConfi
 			profile: format!("{}/.bash_profile", home),
 			profile_bak: format!("{}/.bash_profile.bak", home),
 			regex: Regex::new("export GEODE_SDK=.*").unwrap(),
-			replace_with: format!("export GEODE_SDK={}", path.to_str().unwrap()),
+			replace_with: format!(
+				"export GEODE_SDK={}",
+				quote_bash_zsh(path.to_str().unwrap())
+			),
 		}),
 		UserShell::Zsh => Some(LinuxShellConfig {
 			profile: format!("{}/.zshenv", home),
 			profile_bak: format!("{}/.zshenv.bak", home),
 			regex: Regex::new("export GEODE_SDK=.*").unwrap(),
-			replace_with: format!("export GEODE_SDK={}", path.to_str().unwrap()),
+			replace_with: format!(
+				"export GEODE_SDK={}",
+				quote_bash_zsh(path.to_str().unwrap())
+			),
 		}),
 		UserShell::Fish => Some(LinuxShellConfig {
 			profile: format!("{}/.config/fish/conf.d/geode.fish", home),
 			profile_bak: format!("{}/.config/fish/conf.d/geode.fish.bak", home),
 			regex: Regex::new("set -gx GEODE_SDK.*").unwrap(),
-			replace_with: format!("set -gx GEODE_SDK {}", path.to_str().unwrap()),
+			replace_with: format!("set -gx GEODE_SDK {}", quote_fish(path.to_str().unwrap())),
 		}),
 	}
 }
