@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::index_publishers::publisher_action;
 use crate::server::{ApiResponse, PaginatedData};
 use crate::util::logging::ask_value;
 use crate::{done, fatal, index_admin, index_auth, index_dev, info, NiceUnwrap};
@@ -47,6 +48,12 @@ pub enum Index {
 		action: MyModAction,
 	},
 
+	/// Manage trusted publishers (CI publishing via OIDC) for a mod
+	Publishers {
+		#[clap(subcommand)]
+		action: PublisherAction,
+	},
+
 	/// Install a mod from the index to the current profile
 	Install {
 		/// Mod ID to install
@@ -88,6 +95,54 @@ pub enum MyModAction {
 	Pending,
 	/// Edit data about a mod
 	Edit,
+}
+
+#[derive(Debug, Clone, Subcommand, PartialEq)]
+pub enum PublisherAction {
+	/// List trusted publishers for a mod
+	List {
+		/// Mod ID, defaults to the id in ./mod.json
+		#[clap(long = "mod", short = 'm')]
+		mod_id: Option<String>,
+	},
+	/// Add a trusted publisher (mod owner only)
+	Add {
+		/// Mod ID, defaults to the id in ./mod.json
+		#[clap(long = "mod", short = 'm')]
+		mod_id: Option<String>,
+		#[clap(long)]
+		/// Forge provider (github, codeberg)
+		provider: Option<String>,
+		/// Repository as owner/name
+		#[clap(long)]
+		repo: Option<String>,
+		/// Workflow file name or full path (publish.yml or .github/workflows/publish.yml)
+		#[clap(long)]
+		workflow: Option<String>,
+		/// Required deployment environment (only for providers that support it)
+		#[clap(long)]
+		environment: Option<String>,
+		/// Allowed trigger events (repeatable); defaults to push, release, workflow_dispatch
+		#[clap(long = "event")]
+		events: Vec<String>,
+		/// Allowed git refs (repeatable); exact ref or prefix ending with *, e.g. refs/tags/v*
+		#[clap(long = "ref")]
+		refs: Vec<String>,
+		/// Don't prompt, fail if a required value is missing
+		#[clap(long, short = 'y')]
+		yes: bool,
+	},
+	/// Remove a trusted publisher (mod owner only)
+	Remove {
+		/// Mod ID, defaults to the id in ./mod.json
+		#[clap(long = "mod", short = 'm')]
+		mod_id: Option<String>,
+		/// Publisher id
+		id: Option<i32>,
+		/// Don't prompt, fail if a required value is missing
+		#[clap(long, short = 'y')]
+		yes: bool,
+	},
 }
 
 #[derive(Deserialize, Debug, Clone, Subcommand, PartialEq)]
@@ -372,6 +427,7 @@ pub fn subcommand(cmd: Index) {
 			MyModAction::Pending => index_dev::print_own_mods(false, config),
 			MyModAction::Edit => index_dev::edit_own_mods(config),
 		},
+		Index::Publishers { action } => publisher_action(action, config),
 		Index::Profile => index_dev::edit_profile(config),
 		Index::Admin { commands } => index_admin::subcommand(commands, config),
 	}
