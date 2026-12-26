@@ -4,6 +4,7 @@ mod index;
 mod index_admin;
 mod index_auth;
 mod index_dev;
+mod index_publishers;
 mod info;
 mod package;
 mod profile;
